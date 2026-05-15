@@ -5,13 +5,33 @@ import sys
 import math
 from enum import Enum
 
+# 初始化pygame字体
+pygame.font.init()
+
 # ==================== 全局常量配置 ====================
-# 窗口设置
-WINDOW_WIDTH = 900
-WINDOW_HEIGHT = 800
-BOARD_SIZE = 560
-BOARD_CENTER = (WINDOW_WIDTH // 2, WINDOW_HEIGHT // 2 + 50)
-CELL_SIZE = 40
+# 窗口设置（放大尺寸）
+WINDOW_WIDTH = 1100
+WINDOW_HEIGHT = 950
+BOARD_SIZE = 700
+BOARD_CENTER = (WINDOW_WIDTH // 2, WINDOW_HEIGHT // 2 + 60)
+CELL_SIZE = 50
+
+# 获取系统中文字体
+def get_chinese_font(size=24):
+    font_names = ['microsoftyahei', 'simhei', 'simsun', 'Arial Unicode MS', 'DejaVu Sans']
+    for name in font_names:
+        try:
+            font = pygame.font.SysFont(name, size)
+            return font
+        except:
+            continue
+    return pygame.font.Font(None, size)
+
+def init_fonts():
+    global CHINESE_FONT, CHINESE_FONT_SMALL, CHINESE_FONT_LARGE
+    CHINESE_FONT = get_chinese_font(24)
+    CHINESE_FONT_SMALL = get_chinese_font(20)
+    CHINESE_FONT_LARGE = get_chinese_font(36)
 
 # 颜色定义 (柔和商务风格)
 COLORS = {
@@ -255,27 +275,27 @@ class Piece:
     def draw(self, screen):
         """绘制棋子"""
         color_rgb = COLORS[self.color]
+        size = 20  # 放大棋子
         
         # 棋子阴影
-        pygame.draw.circle(screen, (100, 100, 100, 100), 
-                         (int(self.x) + 3, int(self.y) + 3), 16)
+        pygame.draw.circle(screen, (80, 80, 80, 100), 
+                         (int(self.x) + 4, int(self.y) + 4), size)
         
         # 棋子主体
         pygame.draw.circle(screen, color_rgb, 
-                         (int(self.x), int(self.y)), 16)
+                         (int(self.x), int(self.y)), size)
         
         # 棋子高光
         pygame.draw.circle(screen, (255, 255, 255, 150), 
-                         (int(self.x) - 4, int(self.y) - 4), 6)
+                         (int(self.x) - 5, int(self.y) - 5), 7)
         
         # 棋子边框
         pygame.draw.circle(screen, COLORS['BLACK'], 
-                         (int(self.x), int(self.y)), 16, 2)
+                         (int(self.x), int(self.y)), size, 2)
         
         # 棋子编号
         if self.state != PieceState.FINISHED:
-            font = pygame.font.Font(None, 20)
-            text = font.render(str(self.index + 1), True, COLORS['WHITE'])
+            text = CHINESE_FONT_SMALL.render(str(self.index + 1), True, COLORS['WHITE'])
             text_rect = text.get_rect(center=(int(self.x), int(self.y)))
             screen.blit(text, text_rect)
 
@@ -505,7 +525,13 @@ class GameEngine:
         movable = current_player.get_movable_pieces(self.dice_value)
         if not movable:
             self.message += "，无可移动棋子"
-            if self.dice_value != 6:
+            # 不管是不是6点，无可移动都要处理
+            if self.dice_value == 6 and self.consecutive_sixes < 3:
+                # 6点但无可移动，继续掷骰子
+                self.game_state = GameState.WAITING
+                if current_player.is_ai:
+                    pygame.time.set_timer(pygame.USEREVENT + 2, 800, 1)
+            else:
                 pygame.time.set_timer(pygame.USEREVENT + 1, 1000, 1)
         else:
             if current_player.is_ai:
@@ -723,19 +749,17 @@ class GameRenderer:
                                (x - 3, y - 3, 36, 36), 3, border_radius=7)
             
             # 玩家名称和完成数
-            font = pygame.font.Font(None, 24)
             status = f"{player.name}: {player.finished_pieces}/4"
-            text = font.render(status, True, COLORS['BLACK'])
+            text = CHINESE_FONT.render(status, True, COLORS['BLACK'])
             self.screen.blit(text, (x + 40, y + 5))
             
             # AI标识
             if player.is_ai:
-                ai_text = font.render("(AI)", True, COLORS['DARK_GRAY'])
-                self.screen.blit(ai_text, (x + 40, y + 25))
+                ai_text = CHINESE_FONT_SMALL.render("(AI)", True, COLORS['DARK_GRAY'])
+                self.screen.blit(ai_text, (x + 40, y + 28))
         
         # 消息提示
-        font = pygame.font.Font(None, 28)
-        msg_text = font.render(self.engine.message, True, COLORS['BLACK'])
+        msg_text = CHINESE_FONT.render(self.engine.message, True, COLORS['BLACK'])
         msg_rect = msg_text.get_rect(center=(WINDOW_WIDTH // 2, 65))
         self.screen.blit(msg_text, msg_rect)
     
@@ -837,9 +861,36 @@ class GameRenderer:
                         (center[0], center[1] + 15), 4)
     
     def draw_pieces(self):
-        """绘制所有棋子"""
+        """绘制所有棋子（处理重叠）"""
+        # 先收集所有棋子及其位置
+        piece_positions = {}
+        all_pieces = []
         for player in self.engine.players:
             for piece in player.pieces:
+                pos_key = (round(piece.x, 1), round(piece.y, 1))
+                if pos_key not in piece_positions:
+                    piece_positions[pos_key] = []
+                piece_positions[pos_key].append(piece)
+                all_pieces.append((piece, pos_key))
+        
+        # 绘制棋子，同一位置的错开显示
+        for piece, pos_key in all_pieces:
+            same_pos_pieces = piece_positions[pos_key]
+            if len(same_pos_pieces) > 1:
+                # 计算偏移量（让同一位置的棋子错开）
+                idx = same_pos_pieces.index(piece)
+                total = len(same_pos_pieces)
+                # 按圆形散开
+                angle = (idx / total) * 2 * math.pi
+                offset_x = math.cos(angle) * 10
+                offset_y = math.sin(angle) * 10
+                # 临时保存原始位置
+                original_x, original_y = piece.x, piece.y
+                piece.x += offset_x
+                piece.y += offset_y
+                piece.draw(self.screen)
+                piece.x, piece.y = original_x, original_y
+            else:
                 piece.draw(self.screen)
     
     def draw_dice(self):
@@ -893,19 +944,17 @@ class GameRenderer:
     
     def draw_game_over(self):
         """绘制游戏结束弹窗"""
-        popup_rect = pygame.Rect(WINDOW_WIDTH//2 - 200, WINDOW_HEIGHT//2 - 150,
-                                400, 300)
+        popup_rect = pygame.Rect(WINDOW_WIDTH//2 - 220, WINDOW_HEIGHT//2 - 170,
+                                440, 340)
         pygame.draw.rect(self.screen, COLORS['WHITE'], popup_rect, border_radius=15)
         pygame.draw.rect(self.screen, COLORS['BLACK'], popup_rect, 3, border_radius=15)
         
         # 标题
-        font = pygame.font.Font(None, 48)
-        title = font.render("游戏结束", True, COLORS['BLACK'])
-        title_rect = title.get_rect(center=(WINDOW_WIDTH//2, WINDOW_HEIGHT//2 - 100))
+        title = CHINESE_FONT_LARGE.render("游戏结束", True, COLORS['BLACK'])
+        title_rect = title.get_rect(center=(WINDOW_WIDTH//2, WINDOW_HEIGHT//2 - 120))
         self.screen.blit(title, title_rect)
         
         # 排名
-        font = pygame.font.Font(None, 32)
         for i, color in enumerate(self.engine.winners):
             player = None
             for p in self.engine.players:
@@ -914,18 +963,18 @@ class GameRenderer:
                     break
             
             rank_text = f"第{i+1}名: {player.name}"
-            text = font.render(rank_text, True, COLORS[color])
+            text = CHINESE_FONT.render(rank_text, True, COLORS[color])
             text_rect = text.get_rect(center=(WINDOW_WIDTH//2, 
-                                             WINDOW_HEIGHT//2 - 40 + i * 40))
+                                             WINDOW_HEIGHT//2 - 50 + i * 45))
             self.screen.blit(text, text_rect)
         
         # 重新开始按钮
-        btn_rect = pygame.Rect(WINDOW_WIDTH//2 - 80, WINDOW_HEIGHT//2 + 80,
-                              160, 40)
+        btn_rect = pygame.Rect(WINDOW_WIDTH//2 - 90, WINDOW_HEIGHT//2 + 100,
+                              180, 45)
         pygame.draw.rect(self.screen, COLORS['GREEN'], btn_rect, border_radius=10)
         pygame.draw.rect(self.screen, COLORS['BLACK'], btn_rect, 2, border_radius=10)
         
-        btn_text = font.render("重新开始", True, COLORS['WHITE'])
+        btn_text = CHINESE_FONT.render("重新开始", True, COLORS['WHITE'])
         btn_text_rect = btn_text.get_rect(center=btn_rect.center)
         self.screen.blit(btn_text, btn_text_rect)
 
@@ -936,6 +985,7 @@ class AeroplaneChess:
     def __init__(self):
         pygame.init()
         pygame.font.init()
+        init_fonts()  # 初始化中文字体
         self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
         pygame.display.set_caption("四人飞行棋")
         self.clock = pygame.time.Clock()
@@ -1009,7 +1059,7 @@ class AeroplaneChess:
             not current_player.is_ai and self.engine.dice_value > 0):
             for piece in current_player.pieces:
                 distance = math.hypot(x - piece.x, y - piece.y)
-                if distance < 25:
+                if distance < 30:  # 增大点击范围
                     if piece in current_player.get_movable_pieces(self.engine.dice_value):
                         self.engine.move_piece(piece)
                     return
@@ -1030,6 +1080,15 @@ class AeroplaneChess:
                     current_player, self.engine.dice_value, self.engine.players)
                 if best_piece:
                     self.engine.move_piece(best_piece)
+            else:
+                # 无可移动棋子，切换下一个玩家
+                self.engine.message = f"{current_player.name}无可移动棋子"
+                # 检查是否需要继续掷骰子（6点）
+                if self.engine.dice_value == 6 and self.engine.consecutive_sixes < 3:
+                    self.engine.game_state = GameState.WAITING
+                    pygame.time.set_timer(pygame.USEREVENT + 2, 500, 1)
+                else:
+                    pygame.time.set_timer(pygame.USEREVENT + 1, 800, 1)
     
     def handle_animation_complete(self):
         """处理动画完成"""
