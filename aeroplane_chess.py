@@ -80,53 +80,68 @@ class BoardGeometry:
     
     @staticmethod
     def get_airport_positions():
-        """获取四个机场的位置"""
-        offset = BOARD_SIZE // 2 - 80
+        """获取四个机场的位置（放在四个角落，不遮挡跑道）"""
+        half_board = BOARD_SIZE // 2
+        offset = 80  # 机场中心向四个角落偏移
         return {
-            'RED': (BOARD_CENTER[0] - offset, BOARD_CENTER[1] - offset),
-            'YELLOW': (BOARD_CENTER[0] + offset, BOARD_CENTER[1] - offset),
-            'BLUE': (BOARD_CENTER[0] + offset, BOARD_CENTER[1] + offset),
-            'GREEN': (BOARD_CENTER[0] - offset, BOARD_CENTER[1] + offset)
+            'RED': (BOARD_CENTER[0] - half_board + offset, BOARD_CENTER[1] - half_board + offset),
+            'YELLOW': (BOARD_CENTER[0] + half_board - offset, BOARD_CENTER[1] - half_board + offset),
+            'BLUE': (BOARD_CENTER[0] + half_board - offset, BOARD_CENTER[1] + half_board - offset),
+            'GREEN': (BOARD_CENTER[0] - half_board + offset, BOARD_CENTER[1] + half_board - offset)
         }
     
     @staticmethod
     def get_pieces_in_airport(color):
-        """获取机场内4个棋子的位置"""
+        """获取机场内4个棋子的位置（更紧凑排列）"""
         airport_pos = BoardGeometry.get_airport_positions()[color]
         positions = []
         for i in range(4):
-            dx = (i % 2 - 0.5) * 50
-            dy = (i // 2 - 0.5) * 50
+            dx = (i % 2 - 0.5) * 35
+            dy = (i // 2 - 0.5) * 35
             positions.append((airport_pos[0] + dx, airport_pos[1] + dy))
         return positions
     
     @staticmethod
     def generate_main_track():
-        """生成主跑道52个格子的坐标"""
+        """生成主跑道52个格子的坐标（修正版，避免重叠）"""
         track = []
         center_x, center_y = BOARD_CENTER
         half_board = BOARD_SIZE // 2
         cell_size = CELL_SIZE
         
-        # 起点: 绿方出发区
-        start_x = center_x - half_board + 4 * cell_size
-        start_y = center_y + half_board - 2 * cell_size
+        # 四边的边界坐标
+        left = center_x - half_board + 3 * cell_size
+        right = center_x + half_board - 3 * cell_size
+        top = center_y - half_board + 3 * cell_size
+        bottom = center_y + half_board - 3 * cell_size
         
-        # 第一段: 向上 (1-13格)
+        # ===== 左边跑道 (绿方 -> 红方) - 第0-12格
+        # 从左下角向上，共13格
         for i in range(13):
-            track.append((start_x, start_y - i * cell_size))
+            x = left
+            y = bottom - i * cell_size
+            track.append((x, y))
         
-        # 第二段: 向右 (14-26格)
+        # ===== 上边跑道 (红方 -> 黄方) - 第13-25格
+        # 从左上角向右，共13格
         for i in range(1, 14):
-            track.append((start_x + i * cell_size, start_y - 12 * cell_size))
+            x = left + i * cell_size
+            y = top
+            track.append((x, y))
         
-        # 第三段: 向下 (27-39格)
+        # ===== 右边跑道 (黄方 -> 蓝方) - 第26-38格
+        # 从右上角向下，共13格
         for i in range(1, 14):
-            track.append((start_x + 13 * cell_size, start_y - 12 * cell_size + i * cell_size))
+            x = right
+            y = top + i * cell_size
+            track.append((x, y))
         
-        # 第四段: 向左 (40-52格)
+        # ===== 下边跑道 (蓝方 -> 绿方) - 第39-51格
+        # 从右下角向左，共13格
         for i in range(1, 14):
-            track.append((start_x + 13 * cell_size - i * cell_size, start_y + cell_size))
+            x = right - i * cell_size
+            y = bottom
+            track.append((x, y))
         
         return track
     
@@ -154,26 +169,34 @@ class BoardGeometry:
     
     @staticmethod
     def get_home_stretch_positions(color):
-        """获取回家通道的位置"""
+        """获取回家通道的位置（6个格子，最后是终点前一步）"""
         center_x, center_y = BOARD_CENTER
         positions = []
         
         if color == 'RED':
-            # 上方回家通道，向下（第5格是终点前一格）
+            # 红方：上边跑道第50格 -> 向左拐入回家通道，朝向中心
             for i in range(6):
-                positions.append((center_x, center_y - 2.8 * CELL_SIZE + i * CELL_SIZE * 0.85))
+                x = center_x - 2.5 * CELL_SIZE + i * (CELL_SIZE * 0.8)
+                y = center_y - 2.5 * CELL_SIZE
+                positions.append((x, y))
         elif color == 'YELLOW':
-            # 右方回家通道，向左
+            # 黄方：右边跑道第11格 -> 向上拐入回家通道，朝向中心
             for i in range(6):
-                positions.append((center_x + 2.8 * CELL_SIZE - i * CELL_SIZE * 0.85, center_y))
+                x = center_x + 2.5 * CELL_SIZE
+                y = center_y - 2.5 * CELL_SIZE + i * (CELL_SIZE * 0.8)
+                positions.append((x, y))
         elif color == 'BLUE':
-            # 下方回家通道，向上
+            # 蓝方：下边跑道第37格 -> 向右拐入回家通道，朝向中心
             for i in range(6):
-                positions.append((center_x, center_y + 2.8 * CELL_SIZE - i * CELL_SIZE * 0.85))
+                x = center_x + 2.5 * CELL_SIZE - i * (CELL_SIZE * 0.8)
+                y = center_y + 2.5 * CELL_SIZE
+                positions.append((x, y))
         elif color == 'GREEN':
-            # 左方回家通道，向右
+            # 绿方：左边跑道第24格 -> 向下拐入回家通道，朝向中心
             for i in range(6):
-                positions.append((center_x - 2.8 * CELL_SIZE + i * CELL_SIZE * 0.85, center_y))
+                x = center_x - 2.5 * CELL_SIZE
+                y = center_y + 2.5 * CELL_SIZE - i * (CELL_SIZE * 0.8)
+                positions.append((x, y))
         
         return positions
     
@@ -483,6 +506,7 @@ class GameEngine:
         self.consecutive_sixes = 0
         self.message = "红方回合，点击骰子"
         self.winners = []
+        self.just_moved_dice_value = 0
     
     def reset_game(self):
         """重置游戏"""
@@ -494,50 +518,64 @@ class GameEngine:
         self.consecutive_sixes = 0
         self.message = "红方回合，点击骰子"
         self.winners = []
+        self.just_moved_dice_value = 0
     
     def roll_dice(self):
-        """掷骰子"""
+        """掷骰子 - 标准飞行棋规则"""
         if self.game_state not in [GameState.WAITING, GameState.ROLLING]:
             return
         
         current_player = self.players[self.current_player_index]
         
-        # 骰子动画
-        self.dice_rolling = True
-        self.dice_animation_frame = 0
-        
         # 实际掷骰子
         self.dice_value = random.randint(1, 6)
         self.game_state = GameState.ROLLING
         
+        # 处理6点规则
         if self.dice_value == 6:
             self.consecutive_sixes += 1
             if self.consecutive_sixes >= 3:
+                # 连投3次6，跳过回合
                 self.message = f"{current_player.name}连投3次6，跳过回合"
                 self.consecutive_sixes = 0
-                self.next_player()
+                self.dice_value = 0
+                pygame.time.set_timer(pygame.USEREVENT + 1, 1500, 1)
                 return
-            self.message = f"{current_player.name}掷出6点！可以再投一次"
+            self.message = f"{current_player.name}掷出6点！"
         else:
             self.message = f"{current_player.name}掷出{self.dice_value}点"
             self.consecutive_sixes = 0
         
+        # 检查可移动棋子
         movable = current_player.get_movable_pieces(self.dice_value)
+        
         if not movable:
-            self.message += "，无可移动棋子"
-            # 不管是不是6点，无可移动都要处理
+            # 无可移动棋子
+            all_in_airport = all(p.state == PieceState.IN_AIRPORT for p in current_player.pieces)
+            
+            if all_in_airport:
+                self.message += "，需要掷出6才能起飞"
+            else:
+                self.message += "，无可移动棋子"
+            
+            # 6点即使无可移动也可以再投，除非是因为都在机场
             if self.dice_value == 6 and self.consecutive_sixes < 3:
-                # 6点但无可移动，继续掷骰子
                 self.game_state = GameState.WAITING
+                self.message += "，可以再投一次"
                 if current_player.is_ai:
                     pygame.time.set_timer(pygame.USEREVENT + 2, 800, 1)
             else:
-                pygame.time.set_timer(pygame.USEREVENT + 1, 1000, 1)
+                # 切换玩家
+                pygame.time.set_timer(pygame.USEREVENT + 1, 1200, 1)
         else:
-            if current_player.is_ai:
-                pygame.time.set_timer(pygame.USEREVENT + 2, 800, 1)
+            # 有可移动棋子
+            if self.dice_value == 6:
+                self.message += "，移动后可再投一次"
             else:
                 self.message += "，点击棋子移动"
+            
+            if current_player.is_ai:
+                pygame.time.set_timer(pygame.USEREVENT + 2, 800, 1)
     
     def move_piece(self, piece):
         """移动棋子"""
@@ -548,6 +586,8 @@ class GameEngine:
         
         self.game_state = GameState.MOVING
         self.animating_pieces = [piece]
+        # 保存当前骰子值用于动画完成后的判断，不立即重置
+        self.just_moved_dice_value = self.dice_value
         
         # 情况1: 从机场起飞
         if piece.state == PieceState.IN_AIRPORT:
@@ -898,25 +938,23 @@ class GameRenderer:
         dice_x = WINDOW_WIDTH - 80
         dice_y = WINDOW_HEIGHT - 80
         
-        # 骰子背景
+        # 骰子背景（80x80，便于点击）
         pygame.draw.rect(self.screen, COLORS['WHITE'],
-                        (dice_x - 30, dice_y - 30, 60, 60), border_radius=10)
+                        (dice_x - 40, dice_y - 40, 80, 80), border_radius=12)
         pygame.draw.rect(self.screen, COLORS['BLACK'],
-                        (dice_x - 30, dice_y - 30, 60, 60), 3, border_radius=10)
+                        (dice_x - 40, dice_y - 40, 80, 80), 3, border_radius=12)
         
         # 骰子点数
         if self.engine.dice_value > 0:
             self.draw_dice_points(dice_x, dice_y, self.engine.dice_value)
         else:
-            font = pygame.font.Font(None, 36)
-            text = font.render("?", True, COLORS['GRAY'])
+            text = CHINESE_FONT_LARGE.render("?", True, COLORS['GRAY'])
             text_rect = text.get_rect(center=(dice_x, dice_y))
             self.screen.blit(text, text_rect)
         
         # 提示文字
-        font = pygame.font.Font(None, 20)
-        hint = font.render("点击掷骰子", True, COLORS['BLACK'])
-        hint_rect = hint.get_rect(center=(dice_x, dice_y + 45))
+        hint = CHINESE_FONT.render("点击掷骰子", True, COLORS['BLACK'])
+        hint_rect = hint.get_rect(center=(dice_x, dice_y + 60))
         self.screen.blit(hint, hint_rect)
     
     def draw_dice_points(self, x, y, value):
@@ -1039,29 +1077,40 @@ class AeroplaneChess:
         
         # 游戏结束，点击重新开始
         if self.engine.game_state == GameState.GAME_OVER:
-            btn_rect = pygame.Rect(WINDOW_WIDTH//2 - 80, WINDOW_HEIGHT//2 + 80,
-                                  160, 40)
+            btn_rect = pygame.Rect(WINDOW_WIDTH//2 - 90, WINDOW_HEIGHT//2 + 100,
+                                  180, 45)
             if btn_rect.collidepoint(pos):
                 self.engine.reset_game()
             return
         
         current_player = self.engine.players[self.engine.current_player_index]
         
-        # 点击骰子
-        dice_rect = pygame.Rect(WINDOW_WIDTH - 110, WINDOW_HEIGHT - 110, 60, 60)
+        # 点击骰子 - WAITING状态可以再次投掷（6点后）
+        dice_rect = pygame.Rect(WINDOW_WIDTH - 120, WINDOW_HEIGHT - 120, 80, 80)
         if dice_rect.collidepoint(pos) and not current_player.is_ai:
-            if self.engine.game_state in [GameState.WAITING, GameState.ROLLING]:
+            if self.engine.game_state == GameState.WAITING:
                 self.engine.roll_dice()
+            else:
+                # 给玩家提示当前状态
+                if self.engine.dice_value > 0:
+                    self.engine.message = "请先点击要移动的棋子！"
             return
         
-        # 点击棋子（玩家回合）
+        # 点击棋子（玩家回合，ROLLING状态且已掷骰子）
         if (self.engine.game_state == GameState.ROLLING and 
             not current_player.is_ai and self.engine.dice_value > 0):
+            movable = current_player.get_movable_pieces(self.engine.dice_value)
             for piece in current_player.pieces:
                 distance = math.hypot(x - piece.x, y - piece.y)
-                if distance < 30:  # 增大点击范围
-                    if piece in current_player.get_movable_pieces(self.engine.dice_value):
+                if distance < 30:  # 棋子点击范围
+                    if piece in movable:
                         self.engine.move_piece(piece)
+                    else:
+                        # 给玩家反馈为什么不能移动
+                        if piece.state == PieceState.IN_AIRPORT:
+                            self.engine.message = "需要掷出6点才能起飞！"
+                        elif piece.state == PieceState.FINISHED:
+                            self.engine.message = "这个棋子已经到达终点！"
                     return
     
     def handle_ai_turn(self):
@@ -1119,17 +1168,20 @@ class AeroplaneChess:
         for piece in self.engine.animating_pieces:
             self.engine.check_captures(piece)
         
-        # 检查是否需要继续掷骰子
-        if self.engine.dice_value == 6 and self.engine.consecutive_sixes < 3:
+        # 检查是否需要继续掷骰子（6点规则）
+        dice_val = getattr(self.engine, 'just_moved_dice_value', self.engine.dice_value)
+        if dice_val == 6 and self.engine.consecutive_sixes < 3:
             self.engine.game_state = GameState.WAITING
             current_player = self.engine.players[self.engine.current_player_index]
+            self.engine.dice_value = 0  # 重置骰子值，准备下一次投掷
             if current_player.is_ai:
-                pygame.time.set_timer(pygame.USEREVENT + 2, 500, 1)
+                pygame.time.set_timer(pygame.USEREVENT + 2, 600, 1)
             else:
-                self.engine.message = f"{current_player.name}可以再投一次"
+                self.engine.message = f"{current_player.name}请再投一次骰子！"
         else:
-            # 切换玩家
+            # 不是6点，切换玩家
             if self.engine.game_state != GameState.GAME_OVER:
+                self.engine.dice_value = 0
                 pygame.time.set_timer(pygame.USEREVENT + 1, 800, 1)
     
     def update(self):
